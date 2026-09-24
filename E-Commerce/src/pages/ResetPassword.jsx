@@ -1,14 +1,12 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import axios from "axios";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import "../styles/ResetPassword.css";
 import logo from "../assets/azcart-logo.jpeg";
 
 function ResetPassword() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token"); // 🔒 token from URL
-
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordValid, setPasswordValid] = useState(false);
@@ -42,7 +40,9 @@ function ResetPassword() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!password || !confirmPassword) {
+    const trimmedOtp = otp.trim();
+
+    if (!trimmedOtp || !password || !confirmPassword) {
       setError("All fields are required");
       return;
     }
@@ -57,18 +57,13 @@ function ResetPassword() {
       return;
     }
 
-    if (!token) {
-      setError("Invalid or expired reset link");
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const response = await axios.post(
+      const response = await axios.put(
         "http://localhost:8765/authservice/auth/reset-password",
         {
-          token: token,
+          otp: trimmedOtp,
           password: password
         },
         {
@@ -81,6 +76,7 @@ function ResetPassword() {
 
       if (response.status === 200) {
         setMessage(response.data);
+        setOtp("");
         setPassword("");
         setConfirmPassword("");
       } else {
@@ -112,8 +108,17 @@ function ResetPassword() {
           </ul>
         </div>
 
-        {/* Hidden Token */}
-        <input type="hidden" value={token || ""} />
+        <div className="input-group">
+          <label>OTP</label>
+          <input
+            type="text"
+            value={otp}
+            placeholder="Enter the OTP sent to you"
+            onChange={(e) => setOtp(e.target.value)}
+            autoComplete="one-time-code"
+            inputMode="numeric"
+          />
+        </div>
 
         <div className="input-group">
           <label>New Password</label>
@@ -174,7 +179,7 @@ function ResetPassword() {
         <button
           type="submit"
           className="reset-btn"
-          disabled={loading || !passwordValid}
+          disabled={loading || !otp.trim() || !passwordValid}
         >
           {loading ? "Resetting..." : "Reset Password"}
         </button>
