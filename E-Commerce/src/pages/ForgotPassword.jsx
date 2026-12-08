@@ -3,11 +3,15 @@ import { Link } from "react-router-dom";
 import axios from "axios";
 import "../styles/ForgotPassword.css";
 import logo from "../assets/azcart-logo.jpeg";
+import { getErrorMessage, getSuccessMessage, getResponseErrorMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  useToastMessage(message, "success");
+  useToastMessage(error, "error");
   const [loading, setLoading] = useState(false);
 
   // Auto clear messages
@@ -39,12 +43,12 @@ function ForgotPassword() {
       );
 
       if (response.status === 200) {
-        setMessage(response.data);
+        setMessage(getSuccessMessage(response.data, "OTP sent to your email"));
       } else {
-        setError(response.data || "Email not registered");
+        setError(getResponseErrorMessage(response, "Email not registered"));
       }
-    } catch {
-      setError("Server not reachable");
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -75,8 +79,6 @@ function ForgotPassword() {
           {loading ? "Sending..." : "Send Reset Link"}
         </button>
 
-        {message && <p className="forgot-message success">{message}</p>}
-        {error && <p className="forgot-message error">{error}</p>}
 
         <div className="back-login">
           <Link to="/login">Back to Login</Link>

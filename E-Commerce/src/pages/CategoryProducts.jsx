@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
+import { notifyError } from "../api/apiMessage";
 
 function CategoryProducts() {
   const { category } = useParams();
@@ -14,7 +15,7 @@ function CategoryProducts() {
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
-  const pageSize = 12;
+  const pageSize = 10;
 
   const handleLogout = async () => {
     try {
@@ -49,6 +50,12 @@ function CategoryProducts() {
         setTotalElements(productRes.data.page.totalElements);
       } catch (err) {
         console.error("Category page error", err);
+        if (err.response?.status === 404) {
+          setProducts([]);
+          setTotalPages(0);
+          setTotalElements(0);
+        }
+        notifyError(err, "Failed to load products");
       }
     };
 

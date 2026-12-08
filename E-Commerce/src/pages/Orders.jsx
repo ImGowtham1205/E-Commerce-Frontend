@@ -3,8 +3,12 @@ import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
 import "../styles/Orders.css";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+
+// "NOT_DELIVERED" / "not delivered" / "NOT DELIVERED" -> "NOT DELIVERED"
+const normalizeStatus = (status) =>
+  (status || "").replace(/_/g, " ").trim().toUpperCase();
 
 function Orders() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -60,23 +64,32 @@ function Orders() {
         setTotalPages(res.data.page.totalPages);
         setTotalElements(res.data.page.totalElements);
 
-        // Fetch product details for each order
-        orderList.forEach(async (order) => {
-          try {
-            const productRes = await api.get(
-              `/product-service/api/products/details/${order.productid}`
-            );
-            setProducts((prev) => ({
-              ...prev,
-              [order.productid]: productRes.data,
-            }));
-          } catch (err) {
-            console.error("Product fetch error", err);
-          }
-        });
+        // Fetch product details once per unique productId
+        const uniqueProductIds = [
+          ...new Set(orderList.map((order) => order.productId)),
+        ];
+
+        const results = await Promise.all(
+          uniqueProductIds.map(async (productId) => {
+            try {
+              const productRes = await api.get(
+                `/product-service/api/products/details/${productId}`
+              );
+              return [productId, productRes.data];
+            } catch (err) {
+              console.error("Product fetch error", err);
+              return null;
+            }
+          })
+        );
+
+        setProducts((prev) => ({
+          ...prev,
+          ...Object.fromEntries(results.filter(Boolean)),
+        }));
       } catch (err) {
         console.error("Orders fetch error", err);
-        toast.error("Failed to load orders");
+        toast.error(getErrorMessage(err, "Failed to load orders"), { toastId: "orders-load-error" });
       }
     };
 
@@ -99,18 +112,18 @@ function Orders() {
   const confirmCancelOrder = async () => {
     const toastId = toast.loading("Cancelling order...");
     try {
-      await api.delete(`/order-service/api/user/cancelorder/${selectedOrderId}`);
+      const res = await api.put(`/order-service/api/user/cancelorder/${selectedOrderId}`);
 
       setOrders((prev) =>
         prev.map((o) =>
-          o.orderid === selectedOrderId
-            ? { ...o, order_status: "CANCELLED" }
+          o.orderId === selectedOrderId
+            ? { ...o, order_Status: "CANCELLED" }
             : o
         )
       );
 
       toast.update(toastId, {
-        render: "Order cancelled successfully",
+        render: getSuccessMessage(res.data, "Order cancelled successfully"),
         type: "success",
         isLoading: false,
         autoClose: 3000,
@@ -120,7 +133,7 @@ function Orders() {
     } catch (err) {
       console.error("Cancel failed", err);
       toast.update(toastId, {
-        render: "Failed to cancel order",
+        render: getErrorMessage(err, "Failed to cancel order"),
         type: "error",
         isLoading: false,
         autoClose: 3000,
@@ -130,8 +143,6 @@ function Orders() {
 
   return (
     <div className="app-container">
-      <ToastContainer position="top-right" />
-
       {/* ===== NAVBAR ===== */}
       <header className="navbar">
         <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
@@ -170,30 +181,37 @@ function Orders() {
         ) : (
           <div className="orders-grid">
             {orders.map((order) => {
-              const product = products[order.productid];
+              const product = products[order.productId];
+              const status = normalizeStatus(order.order_Status);
+
               return (
-                <div key={order.orderid} className="order-card">
+                <div key={order.orderId} className="order-card">
                   <img
-                    src={`${api.defaults.baseURL}/product-service/api/products/image/${order.productid}`}
-                    alt="Product"
+                    src={`${api.defaults.baseURL}/product-service/api/products/image/${order.productId}`}
+                    alt={product ? product.name : "Product"}
                   />
                   <div className="order-info">
                     <h3>{product ? product.name : "Loading..."}</h3>
                     <p>💰 Price: ₹{product ? product.price : "Loading..."}</p>
-                    <p>🆔 Order ID: {order.orderid}</p>
-                    <p>📅 Date: {order.orderdate}</p>
-                    <p>⏰ Time: {order.ordertime}</p>
+                    <p>🆔 Order ID: {order.orderId}</p>
+                    <p>📅 Date: {order.orderDate}</p>
+                    <p>⏰ Time: {order.orderTime}</p>
                     <p>💳 Payment Status: {order.payment_Status}</p>
-                    <p className={`status ${
-                        order.order_status === "DELIVERED" ? "delivered"
-                        : order.order_status === "CANCELLED" ? "cancelled"
-                        : "not-delivered"}`}>
-                      📦 Order Status: {order.order_status}
+                    <p
+                      className={`status ${
+                        status === "DELIVERED"
+                          ? "delivered"
+                          : status === "CANCELLED"
+                          ? "cancelled"
+                          : "not-delivered"
+                      }`}
+                    >
+                      📦 Order Status: {order.order_Status}
                     </p>
-                    {order.order_status === "NOT DELIVERED" && (
+                    {status === "NOT DELIVERED" && (
                       <button
                         className="cancel-btn"
-                        onClick={() => openCancelPopup(order.orderid)}
+                        onClick={() => openCancelPopup(order.orderId)}
                       >
                         ❌ Cancel Order
                       </button>
@@ -207,14 +225,38 @@ function Orders() {
 
         {/* ===== PAGINATION CONTROLS ===== */}
         {totalPages > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "16px", marginTop: "30px" }}>
-            <button onClick={handlePrev} disabled={currentPage === 0}
-              style={{ padding: "8px 20px", cursor: currentPage === 0 ? "not-allowed" : "pointer", opacity: currentPage === 0 ? 0.5 : 1 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "16px",
+              marginTop: "30px",
+            }}
+          >
+            <button
+              onClick={handlePrev}
+              disabled={currentPage === 0}
+              style={{
+                padding: "8px 20px",
+                cursor: currentPage === 0 ? "not-allowed" : "pointer",
+                opacity: currentPage === 0 ? 0.5 : 1,
+              }}
+            >
               ← Prev
             </button>
-            <span>Page {currentPage + 1} of {totalPages}</span>
-            <button onClick={handleNext} disabled={currentPage === totalPages - 1}
-              style={{ padding: "8px 20px", cursor: currentPage === totalPages - 1 ? "not-allowed" : "pointer", opacity: currentPage === totalPages - 1 ? 0.5 : 1 }}>
+            <span>
+              Page {currentPage + 1} of {totalPages}
+            </span>
+            <button
+              onClick={handleNext}
+              disabled={currentPage === totalPages - 1}
+              style={{
+                padding: "8px 20px",
+                cursor: currentPage === totalPages - 1 ? "not-allowed" : "pointer",
+                opacity: currentPage === totalPages - 1 ? 0.5 : 1,
+              }}
+            >
               Next →
             </button>
           </div>
@@ -228,8 +270,12 @@ function Orders() {
             <h3>Cancel Order?</h3>
             <p>Are you sure you want to cancel this order?</p>
             <div className="popup-buttons">
-              <button className="btn-no" onClick={() => setShowCancelPopup(false)}>No</button>
-              <button className="btn-yes" onClick={confirmCancelOrder}>Yes, Cancel</button>
+              <button className="btn-no" onClick={() => setShowCancelPopup(false)}>
+                No
+              </button>
+              <button className="btn-yes" onClick={confirmCancelOrder}>
+                Yes, Cancel
+              </button>
             </div>
           </div>
         </div>

@@ -109,3 +109,10 @@
   background: var(--adm-danger);
   color: #1a0a0a;
 }
+
+.server-error {
+  color: #c0392b;
+  font-weight: 600;
+  text-align: center;
+  margin: 12px 0;
+}

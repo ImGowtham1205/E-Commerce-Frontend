@@ -4,6 +4,8 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/AdminWelcome.css";
 import "../styles/AdminChangePassword.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function AdminChangePassword() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -19,6 +21,8 @@ function AdminChangePassword() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useToastMessage(error, "error");
+  useToastMessage(success, "success");
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
@@ -92,13 +96,13 @@ function AdminChangePassword() {
         newpassword: newPassword,
       });
 
-      setSuccess(res.data || "Password updated successfully");
+      setSuccess(getSuccessMessage(res.data, "Password updated successfully"));
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setFieldErrors({});
     } catch (err) {
-      setError(err.response?.data || "Password update failed");
+      setError(getErrorMessage(err, "Password update failed"));
     } finally {
       setLoading(false);
     }
@@ -139,8 +143,6 @@ function AdminChangePassword() {
         <p>Update your admin account password</p>
 
         <form className="password-card" onSubmit={handleSubmit}>
-          {error && <div className="error">{error}</div>}
-          {success && <div className="success">{success}</div>}
 
           {/* Current Password */}
           <div className="form-group">

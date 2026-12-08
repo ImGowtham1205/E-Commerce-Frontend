@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function ChangePassword() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -18,6 +20,8 @@ function ChangePassword() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useToastMessage(error, "error");
+  useToastMessage(success, "success");
 
   const navigate = useNavigate();
 
@@ -104,12 +108,12 @@ function ChangePassword() {
         newpassword: newPassword,
       });
 
-      setSuccess(response.data);
+      setSuccess(getSuccessMessage(response.data, "Password updated successfully"));
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      setError(err.response?.data || "Failed to update password.");
+      setError(getErrorMessage(err, "Failed to update password."));
     }
   };
 
@@ -210,8 +214,6 @@ function ChangePassword() {
               </button>
             </div>
 
-            {error && <div className="alert error-alert">{error}</div>}
-            {success && <div className="alert success-alert">{success}</div>}
 
             <button type="submit" className="password-btn modern-btn">
               Update Password

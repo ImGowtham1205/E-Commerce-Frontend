@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function DeleteAccount() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -11,9 +13,19 @@ function DeleteAccount() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useToastMessage(error, "error");
+  useToastMessage(success, "success");
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
+  const redirectTimerRef = useRef(null);
+
+  // Clear pending redirect timer on unmount
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   // Logout handler
   const handleLogout = async () => {
@@ -42,13 +54,14 @@ function DeleteAccount() {
     fetchWelcome();
   }, []);
 
+
   // Delete account handler
   const handleDeleteAccount = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
 
-    if (!password) {
+    if (!password.trim()) {
       setError("Password is required");
       return;
     }
@@ -63,28 +76,22 @@ function DeleteAccount() {
         }
       );
 
-      setSuccess(res.data || "Account deleted successfully");
+      setSuccess(
+        getSuccessMessage(res.data, "Account deleted successfully")
+      );
 
       localStorage.removeItem("token");
       localStorage.removeItem("role");
 
-      // 🔥 Hard redirect instead of navigate().
-      // Using navigate() here races with the axios interceptor's
-      // window.location.href redirect if a stray 401 fires in the
-      // meantime (token is already cleared), which was leaving the
-      // page blank until a manual refresh. A single hard redirect
-      // avoids that race entirely.
-      setTimeout(() => {
+      // Hard redirect instead of navigate() to avoid racing with the
+      // axios interceptor's redirect if a stray 401 fires meanwhile.
+      redirectTimerRef.current = setTimeout(() => {
         window.location.href = "/login";
       }, 1500);
-
     } catch (err) {
-      const message =
-        err.response?.data ||
-        err.response?.data?.message ||
-        "Failed to delete account";
-
-      setError(message);
+      console.error("Account deletion failed", err);
+      setError(getErrorMessage(err, "Failed to delete account"));
+      setPassword(""); // clear the wrong password
     } finally {
       setLoading(false);
     }
@@ -130,12 +137,10 @@ function DeleteAccount() {
           </h2>
 
           <p style={{ margin: "14px 0", color: "#475569", fontSize: "14px" }}>
-            This action is <strong>permanent</strong>.  
+            This action is <strong>permanent</strong>.
             Please enter your password to confirm deletion.
           </p>
 
-          {error && <div className="alert error-alert">{error}</div>}
-          {success && <div className="alert success-alert">{success}</div>}
 
           <form onSubmit={handleDeleteAccount} className="modern-form">
             <div className="password-field">

@@ -32,10 +32,13 @@ import AdminDeleteAccount from "./pages/AdminDeleteAccount";
 /* ===== ROUTE GUARDS ===== */
 import UserRoute from "./pages/UserRoute";
 import AdminRoute from "./pages/AdminRoute";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 function App() {
   return (
     <BrowserRouter>
+      <ToastContainer position="top-right" />
       <Routes>
         {/* ===== DEFAULT ===== */}
         <Route path="/" element={<Navigate to="/login" replace />} />

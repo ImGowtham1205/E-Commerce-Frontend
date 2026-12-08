@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminWelcome.css";
 import "../styles/AddProduct.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function EditProduct() {
   const { id } = useParams();
@@ -23,6 +25,8 @@ function EditProduct() {
   const [preview, setPreview] = useState(null);
   const [errors, setErrors] = useState({});
   const [serverMessage, setServerMessage] = useState("");
+  const [serverError, setServerError] = useState(false);
+  useToastMessage(serverMessage, serverError ? "error" : "success");
 
   const handleLogout = async () => {
   try {
@@ -45,6 +49,8 @@ function EditProduct() {
         setPreview(`http://localhost:8765/product-service/api/products/image/${id}`);
       } catch (err) {
         console.error("Failed to load product", err);
+        setServerError(true);
+        setServerMessage(getErrorMessage(err, "Failed to load product"));
       }
     };
     fetchProduct();
@@ -111,14 +117,16 @@ function EditProduct() {
         headers: { "Content-Type": "multipart/form-data" }
       });
 
-      setServerMessage(res.data);
+      setServerError(false);
+      setServerMessage(getSuccessMessage(res.data, "Product Updated Successfully"));
 
       setTimeout(() => {
         navigate("/admin/products");
       }, 2000);
     } catch (err) {
       console.error(err);
-      setServerMessage("Failed to update product");
+      setServerError(true);
+      setServerMessage(getErrorMessage(err, "Failed to update product"));
     }
   };
 
@@ -148,8 +156,6 @@ function EditProduct() {
       <main className="admin-content">
         <h2>Edit Product</h2>
         <p>Update product details</p>
-
-        {serverMessage && <p className="success">{serverMessage}</p>}
 
         <form className="add-product-form" onSubmit={handleSubmit}>
           <input

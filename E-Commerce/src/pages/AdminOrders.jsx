@@ -2,11 +2,15 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminOrders.css";
+import { notifyError } from "../api/apiMessage";
+
+const IMAGE_BASE_URL = api.defaults.baseURL || "http://localhost:8765";
 
 function AdminOrders() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState({});
+  const [users, setUsers] = useState({});
 
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -27,7 +31,7 @@ function AdminOrders() {
     }
   };
 
-  // Fetch Orders + Products
+  // Fetch Orders + Products + Users
   useEffect(() => {
     const fetchOrders = async () => {
       try {
@@ -40,23 +44,46 @@ function AdminOrders() {
         setTotalPages(res.data.page.totalPages);
         setTotalElements(res.data.page.totalElements);
 
-        orderList.forEach(async (order) => {
-          if (!products[order.productid]) {
-            try {
-              const prodRes = await api.get(
-                `/product-service/api/products/details/${order.productid}`
-              );
-              setProducts((prev) => ({
-                ...prev,
-                [order.productid]: prodRes.data,
-              }));
-            } catch (err) {
-              console.error("Product fetch error", err);
-            }
-          }
-        });
+        // Unique ids on this page only (adjust field names if yours differ)
+        const productIds = [...new Set(orderList.map((o) => o.productId))];
+        const userIds = [...new Set(orderList.map((o) => o.userId))];
+
+        const [productResults, userResults] = await Promise.all([
+          Promise.all(
+            productIds.map((id) =>
+              api
+                .get(`/product-service/api/products/details/${id}`)
+                .then((r) => [id, r.data])
+                .catch((err) => {
+                  console.error("Product fetch error", id, err);
+                  return null;
+                })
+            )
+          ),
+          Promise.all(
+            userIds.map((id) =>
+              api
+                .get(`/authservice/auth/api/user/${id}`) // adjust gateway path if needed
+                .then((r) => [id, r.data])
+                .catch((err) => {
+                  console.error("User fetch error", id, err);
+                  return null;
+                })
+            )
+          ),
+        ]);
+
+        setProducts((prev) => ({
+          ...prev,
+          ...Object.fromEntries(productResults.filter(Boolean)),
+        }));
+        setUsers((prev) => ({
+          ...prev,
+          ...Object.fromEntries(userResults.filter(Boolean)),
+        }));
       } catch (err) {
         console.error("Failed to fetch orders", err);
+        notifyError(err, "Failed to load orders");
       }
     };
 
@@ -75,7 +102,9 @@ function AdminOrders() {
     <div className="admin-container">
       {/* ===== NAVBAR ===== */}
       <header className="admin-navbar">
-        <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <button className="hamburger" onClick={() => setMenuOpen(!menuOpen)}>
+          ☰
+        </button>
         <h1 className="logo">AzCart Admin</h1>
       </header>
 
@@ -87,9 +116,15 @@ function AdminOrders() {
           <li onClick={() => navigate("/admin/add-product")}>➕ Add Product</li>
           <li onClick={() => navigate("/admin/products")}>📦 Manage Products</li>
           <li onClick={() => navigate("/admin/orders")}>🧾 Manage Orders</li>
-          <li onClick={() => navigate("/admin/change-password")}>🔑 Change Password</li>
-          <li className="danger" onClick={() => navigate("/admin/delete-account")}>🗑 Delete Account</li>
-          <li className="logout" onClick={handleLogout}>🚪 Logout</li>
+          <li onClick={() => navigate("/admin/change-password")}>
+            🔑 Change Password
+          </li>
+          <li className="danger" onClick={() => navigate("/admin/delete-account")}>
+            🗑 Delete Account
+          </li>
+          <li className="logout" onClick={handleLogout}>
+            🚪 Logout
+          </li>
         </ul>
       </aside>
 
@@ -128,36 +163,41 @@ function AdminOrders() {
 
             <tbody>
               {orders.map((order) => {
-                const product = products[order.productid];
+                const product = products[order.productId];
+                const user = users[order.userId];
+                const statusClass = (order.order_Status || "")
+                  .toLowerCase()
+                  .replaceAll(" ", "-");
+
                 return (
-                  <tr key={order.orderid}>
-                    <td>{order.orderid}</td>
-                    <td>{order.username}</td>
-                    <td>{order.phoneno}</td>
-                    <td className="address-col">{order.address}</td>
+                  <tr key={order.orderId}>
+                    <td>{order.orderId}</td>
+                    <td>{user?.name || "Loading..."}</td>
+                    <td>{user?.phoneno || "Loading..."}</td>
+                    <td className="address-col">{user?.address || "Loading..."}</td>
                     <td className="product-col">
                       <div className="product-text" title={product?.productname}>
                         {product?.productname || "Loading..."}
                       </div>
                     </td>
                     <td className="price-col">
-                      ₹{product?.price?.toFixed(2) || "Loading..."}
+                      {product?.price != null
+                        ? `₹${Number(product.price).toFixed(2)}`
+                        : "Loading..."}
                     </td>
                     <td className="image-col">
                       {product && (
                         <img
-                          src={`http://localhost:8765/product-service/api/products/image/${order.productid}`}
+                          src={`${IMAGE_BASE_URL}/product-service/api/products/image/${order.productId}`}
                           alt="product"
                           className="order-img"
                         />
                       )}
                     </td>
                     <td className="success">{order.payment_Status}</td>
-                    <td className={order.order_status.toLowerCase().replace(" ", "-")}>
-                      {order.order_status}
-                    </td>
-                    <td>{order.orderdate}</td>
-                    <td>{order.ordertime}</td>
+                    <td className={statusClass}>{order.order_Status}</td>
+                    <td>{order.orderDate}</td>
+                    <td>{order.orderTime}</td>
                   </tr>
                 );
               })}
@@ -167,14 +207,38 @@ function AdminOrders() {
 
         {/* ===== PAGINATION CONTROLS ===== */}
         {totalPages > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "16px", marginTop: "30px" }}>
-            <button onClick={handlePrev} disabled={currentPage === 0}
-              style={{ padding: "8px 20px", cursor: currentPage === 0 ? "not-allowed" : "pointer", opacity: currentPage === 0 ? 0.5 : 1 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "16px",
+              marginTop: "30px",
+            }}
+          >
+            <button
+              onClick={handlePrev}
+              disabled={currentPage === 0}
+              style={{
+                padding: "8px 20px",
+                cursor: currentPage === 0 ? "not-allowed" : "pointer",
+                opacity: currentPage === 0 ? 0.5 : 1,
+              }}
+            >
               ← Prev
             </button>
-            <span>Page {currentPage + 1} of {totalPages}</span>
-            <button onClick={handleNext} disabled={currentPage === totalPages - 1}
-              style={{ padding: "8px 20px", cursor: currentPage === totalPages - 1 ? "not-allowed" : "pointer", opacity: currentPage === totalPages - 1 ? 0.5 : 1 }}>
+            <span>
+              Page {currentPage + 1} of {totalPages}
+            </span>
+            <button
+              onClick={handleNext}
+              disabled={currentPage === totalPages - 1}
+              style={{
+                padding: "8px 20px",
+                cursor: currentPage === totalPages - 1 ? "not-allowed" : "pointer",
+                opacity: currentPage === totalPages - 1 ? 0.5 : 1,
+              }}
+            >
               Next →
             </button>
           </div>

@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
 import "../styles/ProductDetails.css";
+import { toast } from "react-toastify";
+import { getErrorMessage, getSuccessMessage, notifyError } from "../api/apiMessage";
 
 function ProductDetails() {
   const { id } = useParams();
@@ -16,10 +18,10 @@ function ProductDetails() {
   const [showPayment, setShowPayment] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("");
 
-  const [message, setMessage] = useState("");
-  const [showMessage, setShowMessage] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const [reviewText, setReviewText] = useState("");
   const [reviews, setReviews] = useState([]);
@@ -51,16 +53,25 @@ function ProductDetails() {
 
   useEffect(() => {
     const fetchData = async () => {
-      const welcomeRes = await api.get("/authservice/auth/api/user/home");
-      setWelcomeText(welcomeRes.data);
+      try {
+        setLoadError("");
 
-      const productRes = await api.get(
-        `/product-service/api/products/details/${id}`,
-      );
-      setProduct(productRes.data);
+        const welcomeRes = await api.get("/authservice/auth/api/user/home");
+        setWelcomeText(welcomeRes.data);
 
-      const userRes = await api.get("/comment/api/user/getuserid");
-      setUserId(userRes.data);
+        const productRes = await api.get(
+          `/product-service/api/products/details/${id}`,
+        );
+        setProduct(productRes.data);
+
+        const userRes = await api.get("/comment/api/user/getuserid");
+        setUserId(userRes.data);
+      } catch (err) {
+        console.error("Failed to load product page", err);
+        const msg = getErrorMessage(err, "Failed to load product");
+        setLoadError(msg);
+        toast.error(msg, { toastId: msg });
+      }
     };
 
     fetchData();
@@ -85,43 +96,31 @@ function ProductDetails() {
     setCommentCount(res.data);
   };
 
-  /* ================= MESSAGE ================= */
-
-  useEffect(() => {
-    if (message) {
-      setShowMessage(true);
-
-      const hide = setTimeout(() => setShowMessage(false), 2500);
-      const clear = setTimeout(() => setMessage(""), 3000);
-
-      return () => {
-        clearTimeout(hide);
-        clearTimeout(clear);
-      };
-    }
-  }, [message]);
-
   /* ================= ADD TO CART ================= */
 
   const handleAddToCart = async () => {
     if (product.stock === 0) {
-      setMessage("Out of stock");
+      toast.error("Out of stock", { toastId: "out-of-stock" });
       return;
     }
 
-    const res = await api.post("/cart-service/api/user/addtocart", {
-      productId: product.id,
-      quantity: 1,
-    });
+    try {
+      const res = await api.post("/cart-service/api/user/addtocart", {
+        productId: product.id,
+        quantity: 1,
+      });
 
-    setMessage(res.data);
+      toast.success(getSuccessMessage(res.data, "Product Added To Cart Successfully"));
+    } catch (err) {
+      notifyError(err, "Failed to add product to cart");
+    }
   };
 
   /* ================= BUY ================= */
 
   const handleBuyNow = () => {
     if (product.stock === 0) {
-      setMessage("Out of stock");
+      toast.error("Out of stock", { toastId: "out-of-stock" });
       return;
     }
     setShowPayment(true);
@@ -136,16 +135,16 @@ function ProductDetails() {
       const res = await api.post(
         `/order-service/api/user/purchase/${product.id}`,
         {
-          paymentmethod: "COD",
+          paymentMethod: "COD",
         },
       );
 
-      setMessage(res.data);
+      toast.success(getSuccessMessage(res.data, "Product Purchased Successfully"));
 
       closePaymentModal(); // ✅ CLOSE FIRST
       navigate("/orders"); // ✅ THEN NAVIGATE
-    } catch {
-      setMessage("Order failed");
+    } catch (err) {
+      notifyError(err, "Order failed");
       setIsProcessing(false);
     }
   };
@@ -157,10 +156,14 @@ function ProductDetails() {
       setIsProcessing(true);
 
       const orderRes = await api.post("/order-service/api/user/create", {
-        amount: Number(product.price)
+        productid: Number(product.id)
       });
 
       const order = orderRes.data;
+
+      // order created -> remove the payment-method selection, Razorpay checkout takes over
+      setShowPayment(false);
+      setPaymentMethod("");
 
       const options = {
         key: import.meta.env.VITE_RAZORPAY_CLIENT_ID,
@@ -172,31 +175,49 @@ function ProductDetails() {
 
         handler: async function (response) {
           try {
+            setIsVerifying(true); // show "payment verification in process"
+
             const verifyRes = await api.post("/order-service/api/user/verify", {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               productid: String(product.id),
-            });
+              amount: String(product.price)
+            }); 
 
             if (verifyRes.data === "Payment successful") {
-              setMessage("Payment successful!");
+              toast.success(getSuccessMessage(verifyRes.data, "Payment successful"));
 
+              setIsVerifying(false);
               closePaymentModal(); // ✅ FIX
               navigate("/orders");
             } else {
-              setMessage("Payment verification failed");
+              toast.error(getSuccessMessage(verifyRes.data, "Payment verification failed"));
+              setIsVerifying(false);
               setIsProcessing(false);
             }
-          } catch {
-            setMessage("Payment verification failed");
+          } catch (err) {
+            // 402 -> "Payment verification failed" / "Payment failed" from order-service
+            const msg = getErrorMessage(err, "Payment verification failed");
+
+            // this message tells the user to check their email -> keep it on screen for 10 seconds
+            const isLongMessage = msg.includes(
+              "Unable to verify payment at this moment",
+            );
+
+            toast.error(msg, {
+              toastId: msg,
+              ...(isLongMessage && { autoClose: 10000 }),
+            });
+
+            setIsVerifying(false);
             setIsProcessing(false);
           }
         },
 
         modal: {
           ondismiss: function () {
-            setMessage("Payment cancelled");
+            toast.info("Payment cancelled");
             setIsProcessing(false);
           },
         },
@@ -204,8 +225,8 @@ function ProductDetails() {
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch {
-      setMessage("Payment initialization failed");
+    } catch (err) {
+      notifyError(err, "Payment initialization failed");
       setIsProcessing(false);
     }
   };
@@ -215,27 +236,38 @@ function ProductDetails() {
   const handleAddReview = async () => {
     if (!reviewText.trim()) return;
 
-    const res = await api.post("/comment/api/user/addcomment", {
-      userid: userId,
-      productid: product.id,
-      review: reviewText,
-    });
+    try {
+      const res = await api.post("/comment/api/user/addcomment", {
+        userid: userId,
+        productid: product.id,
+        review: reviewText,
+      });
 
-    setMessage(res.data);
-    setReviewText("");
+      toast.success(getSuccessMessage(res.data, "Comment Added Successfully"));
+      setReviewText("");
 
-    fetchComments();
-    fetchCommentCount();
+      fetchComments();
+      fetchCommentCount();
+    } catch (err) {
+      notifyError(err, "Failed to add comment");
+    }
   };
 
   const handleDeleteReview = async (commentId) => {
-    const res = await api.delete(
-      `/comment/api/user/deletecomment/${commentId}`,
-    );
-    setMessage(res.data);
+    try {
+      const res = await api.delete(
+        `/comment/api/user/deletecomment/${commentId}`,
+      );
+      toast.success(getSuccessMessage(res.data, "Comment Deleted Successfully"));
 
-    fetchComments();
-    fetchCommentCount();
+      fetchComments();
+      fetchCommentCount();
+    } catch (err) {
+      notifyError(err, "Failed to delete comment");
+      // comment may already be gone (404) -> refresh the list
+      fetchComments();
+      fetchCommentCount();
+    }
   };
 
   const handleEditReview = (comment) => {
@@ -244,20 +276,28 @@ function ProductDetails() {
   };
 
   const handleUpdateReview = async () => {
-    const res = await api.put("/comment/api/user/updatecomment", {
-      id: editingId,
-      userid: userId,
-      productid: product.id,
-      review: editText,
-    });
+    try {
+      const res = await api.put("/comment/api/user/updatecomment", {
+        id: editingId,
+        userid: userId,
+        productid: product.id,
+        review: editText,
+      });
 
-    setMessage(res.data);
-    setEditingId(null);
+      toast.success(getSuccessMessage(res.data, "Comment Updated Successfully"));
+      setEditingId(null);
 
-    fetchComments();
+      fetchComments();
+    } catch (err) {
+      notifyError(err, "Failed to update comment");
+    }
   };
 
-  if (!product) return <p style={{ padding: 24 }}>Loading...</p>;
+  if (!product) {
+    return (
+      <p style={{ padding: 24 }}>{loadError || "Loading..."}</p>
+    );
+  }
 
   return (
     <div className="app-container">
@@ -303,14 +343,6 @@ function ProductDetails() {
             <h2>{product.productname}</h2>
             <p className="product-description">{product.description}</p>
             <p className="product-price">₹ {product.price}</p>
-
-            {message && (
-              <p
-                className={`cart-message ${showMessage ? "fade-in" : "fade-out"}`}
-              >
-                {message}
-              </p>
-            )}
 
             <div className="product-actions">
               <button
@@ -397,6 +429,20 @@ function ProductDetails() {
                 </div>
               ))}
             </div>
+
+            {/* PAYMENT VERIFICATION IN PROGRESS */}
+            {isVerifying && (
+              <div className="payment-modal">
+                <div className="payment-container verifying-container">
+                  <div className="verify-spinner" />
+                  <h2>Verifying Payment</h2>
+                  <p>
+                    Payment verification is in process. Please don't refresh or
+                    close this page.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* PAYMENT MODAL */}
             {showPayment && (

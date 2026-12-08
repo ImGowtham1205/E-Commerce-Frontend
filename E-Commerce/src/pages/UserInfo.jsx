@@ -2,12 +2,15 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
+import { getErrorMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function UserInfo() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [welcomeText, setWelcomeText] = useState("");
   const [error, setError] = useState("");
+  useToastMessage(error, "error");
 
   const navigate = useNavigate();
   
@@ -34,7 +37,7 @@ function UserInfo() {
         const userRes = await api.get("/authservice/auth/api/user/userinfo");
         setUser(userRes.data);
       } catch (err) {
-        setError("Failed to load user information");
+        setError(getErrorMessage(err, "Failed to load user information"));
         console.error(err);
       }
     };
@@ -76,8 +79,6 @@ function UserInfo() {
           <h2 style={{ textAlign: "center", marginBottom: "20px" }}>
             Personal Information
           </h2>
-
-          {error && <div className="alert error-alert">{error}</div>}
 
           {user ? (
             <div className="user-info-grid">

@@ -4,6 +4,8 @@ import axios from "axios";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import "../styles/ResetPassword.css";
 import logo from "../assets/azcart-logo.jpeg";
+import { getErrorMessage, getSuccessMessage, getResponseErrorMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function ResetPassword() {
   const [otp, setOtp] = useState("");
@@ -15,6 +17,8 @@ function ResetPassword() {
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  useToastMessage(message, "success");
+  useToastMessage(error, "error");
   const [loading, setLoading] = useState(false);
 
   // Password pattern
@@ -75,15 +79,15 @@ function ResetPassword() {
       );
 
       if (response.status === 200) {
-        setMessage(response.data);
+        setMessage(getSuccessMessage(response.data, "Password reset successfully"));
         setOtp("");
         setPassword("");
         setConfirmPassword("");
       } else {
-        setError(response.data || "Reset failed");
+        setError(getResponseErrorMessage(response, "Reset failed"));
       }
     } catch (err) {
-      setError("Server not reachable");
+      setError(getErrorMessage(err, "Reset failed"));
     } finally {
       setLoading(false);
     }
@@ -184,8 +188,6 @@ function ResetPassword() {
           {loading ? "Resetting..." : "Reset Password"}
         </button>
 
-        {message && <p className="reset-message success">{message}</p>}
-        {error && <p className="reset-message error">{error}</p>}
 
         <div className="back-login">
           <Link to="/login">Back to Login</Link>

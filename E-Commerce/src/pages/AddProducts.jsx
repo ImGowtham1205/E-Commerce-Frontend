@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminWelcome.css";
 import "../styles/AddProduct.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function AddProduct() {
   const navigate = useNavigate();
@@ -21,6 +23,8 @@ function AddProduct() {
   const [preview, setPreview] = useState(null);
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState("");
+  useToastMessage(errors.server, "error");
+  useToastMessage(success, "success");
 
   const handleLogout = async () => {
   try {
@@ -123,7 +127,7 @@ function AddProduct() {
       });
 
       // ✅ Clear everything on success
-      setSuccess(res.data);
+      setSuccess(getSuccessMessage(res.data, "Product Added Successfully"));
       setFormData({
         productname: "",
         description: "",
@@ -137,7 +141,7 @@ function AddProduct() {
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
       console.error(err);
-      setErrors({ server: "Failed to add product" });
+      setErrors({ server: getErrorMessage(err, "Failed to add product") });
     }
   };
 
@@ -172,8 +176,6 @@ function AddProduct() {
         <p>Fill product details and upload image</p>
 
         <form className="add-product-form" onSubmit={handleSubmit}>
-          {errors.server && <p className="error">{errors.server}</p>}
-          {success && <p className="success">{success}</p>}
 
           <input
             type="text"

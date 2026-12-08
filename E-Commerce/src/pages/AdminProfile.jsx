@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminProfile.css";
 import "../styles/AdminWelcome.css";
+import { notifyError } from "../api/apiMessage";
 
 function AdminProfile() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -29,7 +30,12 @@ function AdminProfile() {
         setAdmin(res.data);
       } catch (err) {
         console.error("Failed to fetch admin info", err);
-        handleLogout();
+        const status = err.response?.status;
+        if (status === 401 || status === 403) {
+          handleLogout();
+        } else {
+          notifyError(err, "Failed to load admin information");
+        }
       }
     };
 

@@ -3,6 +3,8 @@ import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import "../styles/Register.css";
 import logo from "../assets/azcart-logo.jpeg";
+import { getErrorMessage, getSuccessMessage, getResponseErrorMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function Register() {
   const navigate = useNavigate();
@@ -19,6 +21,8 @@ function Register() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useToastMessage(error, "error");
+  useToastMessage(success, "success");
   const [loading, setLoading] = useState(false);
 
   // Password validation
@@ -98,19 +102,14 @@ function Register() {
       );
 
       if (response.status === 201) {
-        setSuccess(response.data);
+        setSuccess(getSuccessMessage(response.data, "Account created successfully"));
         setTimeout(() => navigate("/login"), 1500);
-      } else if (response.status === 409) {
-        setError(response.data);
-      } else if (response.status === 401) {
-        setError(response.data);
-      } else if (response.status === 400) {
-        setError(response.data);
       } else {
-        setError("Registration failed");
+        // 400 / 401 / 409 ... -> show exactly what the backend said
+        setError(getResponseErrorMessage(response, "Registration failed"));
       }
-    } catch {
-      setError("Server not reachable");
+    } catch (err) {
+      setError(getErrorMessage(err, "Registration failed"));
     } finally {
       setLoading(false);
     }
@@ -277,8 +276,6 @@ function Register() {
           {loading ? "Creating account..." : "Sign Up"}
         </button>
 
-        {error && <p className="register-message error">{error}</p>}
-        {success && <p className="register-message success">{success}</p>}
 
         <div className="login-text">
           Already have an account? <Link to="/login">Login</Link>

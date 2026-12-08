@@ -3,13 +3,15 @@ import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
 import "../styles/Cart.css";
+import { notifyError } from "../api/apiMessage";
 
 function Cart() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [welcomeText, setWelcomeText] = useState("");
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [grandTotal, setGrandTotal] = useState(0);
+  const [grandTotal, setGrandTotal] = useState(null); // null = still calculating
+  const [totalUnavailable, setTotalUnavailable] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -55,9 +57,19 @@ function Cart() {
   const fetchGrandTotal = async () => {
     try {
       const res = await api.get("/cart-service/api/user/carttotal");
-      setGrandTotal(res.data);
+      const total = Number(res.data);
+
+      // backend sends 0.0 when it could not calculate the total
+      if (!total) {
+        setTotalUnavailable(true);
+        return;
+      }
+
+      setGrandTotal(total);
+      setTotalUnavailable(false);
     } catch (err) {
       console.error("Grand total fetch error", err);
+      setTotalUnavailable(true);
     }
   };
 
@@ -89,6 +101,7 @@ function Cart() {
       setCartItems(enriched);
     } catch (err) {
       console.error(err);
+      notifyError(err, "Failed to load your cart");
     } finally {
       setLoading(false);
     }
@@ -120,6 +133,7 @@ function Cart() {
       fetchGrandTotal(); // refresh grand total after delete
     } catch (err) {
       console.error(err);
+      notifyError(err, "Failed to remove the product from your cart");
     }
   };
 
@@ -145,6 +159,7 @@ function Cart() {
       fetchGrandTotal(); // refresh grand total after quantity change
     } catch (err) {
       console.error(err);
+      notifyError(err, "Failed to update the quantity");
     }
   };
 
@@ -258,7 +273,19 @@ function Cart() {
             {/* ===== GRAND TOTAL ===== */}
             <div className="cart-total">
               <span>Grand Total</span>
-              <span>₹ {grandTotal.toFixed(2)}</span>
+              {totalUnavailable ? (
+                <span
+                  style={{ fontSize: "14px", fontWeight: 500, color: "#b45309" }}
+                >
+                  Unable to calculate the total price at this moment
+                </span>
+              ) : grandTotal === null ? (
+                <span style={{ fontSize: "14px", color: "#888" }}>
+                  Calculating...
+                </span>
+              ) : (
+                <span>₹ {grandTotal.toFixed(2)}</span>
+              )}
             </div>
 
             {/* ===== PAGINATION CONTROLS ===== */}

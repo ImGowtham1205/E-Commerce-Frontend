@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminProducts.css";
+import { toast } from "react-toastify";
+import { notifyError, getSuccessMessage } from "../api/apiMessage";
 
 function AdminProducts() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -9,7 +11,6 @@ function AdminProducts() {
   const [category, setCategory] = useState("all");
 
   const [deleteProduct, setDeleteProduct] = useState(null);
-  const [serverMessage, setServerMessage] = useState("");
 
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -43,7 +44,21 @@ function AdminProducts() {
       setTotalElements(res.data.page.totalElements);
     } catch (err) {
       console.error("Failed to fetch products", err);
-      handleLogout();
+      const status = err.response?.status;
+
+      // Only a rejected session should log the admin out.
+      if (status === 401 || status === 403) {
+        handleLogout();
+        return;
+      }
+
+      // e.g. 404 "Requested Category Not Available In Database"
+      if (status === 404) {
+        setProducts([]);
+        setTotalPages(0);
+        setTotalElements(0);
+      }
+      notifyError(err, "Failed to load products");
     }
   };
 
@@ -79,7 +94,7 @@ function AdminProducts() {
         `/product-service/api/admin/deleteproduct/${deleteProduct.id}`
       );
 
-      setServerMessage(res.data);
+      toast.success(getSuccessMessage(res.data, "Product Deleted Successfully"));
       setDeleteProduct(null);
 
       // After delete, if current page is now empty go back one page
@@ -88,10 +103,9 @@ function AdminProducts() {
       const safePage = currentPage >= newTotalPages ? Math.max(0, newTotalPages - 1) : currentPage;
       setCurrentPage(safePage);
 
-      setTimeout(() => setServerMessage(""), 3000);
     } catch (err) {
-      setServerMessage("Failed to delete product");
-      setTimeout(() => setServerMessage(""), 3000);
+      notifyError(err, "Failed to delete product");
+      setDeleteProduct(null);
       console.error("Delete failed", err);
     }
   };
@@ -126,11 +140,6 @@ function AdminProducts() {
 
       {/* ===== MAIN CONTENT ===== */}
       <main className="admin-content">
-        {/* ===== SERVER MESSAGE ===== */}
-        {serverMessage && (
-          <div className="server-message">{serverMessage}</div>
-        )}
-
         {/* ===== HEADER + FILTER ===== */}
         <div className="products-header">
           <div>

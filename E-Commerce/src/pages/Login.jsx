@@ -6,6 +6,8 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/Login.css";
 import logo from "../assets/azcart-logo.jpeg";
+import { getErrorMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function Login() {
   const navigate = useNavigate();
@@ -14,6 +16,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  useToastMessage(error, "error");
   const [loading, setLoading] = useState(false);
 
   // Auto clear error message
@@ -53,20 +56,7 @@ function Login() {
         }
       }
     } catch (err) {
-      if (err.response) {
-        if (err.response.status === 401) {
-          const serverMsg =
-            typeof err.response.data === "string"
-              ? err.response.data
-              : err.response.data?.message;
-
-          setError(serverMsg || "Invalid email or password");
-        } else {
-          setError("Login failed. Try again.");
-        }
-      } else {
-        setError("Server not reachable");
-      }
+      setError(getErrorMessage(err, "Login failed. Try again."));
     } finally {
       setLoading(false);
     }
@@ -120,7 +110,6 @@ function Login() {
           {loading ? "Logging in..." : "Login"}
         </button>
 
-        {error && <p className="login-message error">{error}</p>}
 
         <div className="signup-text">
           Don’t have an account? <Link to="/register">Sign up</Link>

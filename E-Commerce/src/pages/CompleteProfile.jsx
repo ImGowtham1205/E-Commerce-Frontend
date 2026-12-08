@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/CompleteProfile.css";
+import { toast } from "react-toastify";
+import { notifyError, getSuccessMessage } from "../api/apiMessage";
 
 function CompleteProfile() {
 
@@ -12,7 +14,6 @@ function CompleteProfile() {
   const [phoneno, setPhoneno] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
   const passwordRegex =
@@ -22,8 +23,9 @@ function CompleteProfile() {
     e.preventDefault();
 
     if (!passwordRegex.test(password)) {
-      setMessage(
-        "Password must contain 8 characters, 1 uppercase, 1 lowercase, 1 number and 1 special character."
+      toast.error(
+        "Password must contain 8 characters, 1 uppercase, 1 lowercase, 1 number and 1 special character.",
+        { toastId: "profile-password-rule" }
       );
       return;
     }
@@ -39,7 +41,7 @@ function CompleteProfile() {
       });
 
       if (response.status === 200) {
-        setMessage("Profile completed successfully!");
+        toast.success(getSuccessMessage(response.data, "Profile completed successfully!"));
 
         setTimeout(() => {
           navigate("/welcome", { replace: true });
@@ -48,11 +50,7 @@ function CompleteProfile() {
 
     } catch (err) {
 
-      if (err.response?.status === 409) {
-        setMessage("Phone Number Already Exists");
-      } else {
-        setMessage("Failed to update profile.");
-      }
+      notifyError(err, "Failed to update profile.");
 
     } finally {
       setLoading(false);
@@ -125,7 +123,6 @@ function CompleteProfile() {
           {loading ? "Saving..." : "Complete Profile"}
         </button>
 
-        {message && <p className="profile-message">{message}</p>}
 
       </form>
 

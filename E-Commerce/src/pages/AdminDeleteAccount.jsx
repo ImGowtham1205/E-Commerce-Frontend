@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import api from "../api/axiosConfig";
 import "../styles/AdminDeleteAccount.css";
+import { getErrorMessage, getSuccessMessage } from "../api/apiMessage";
+import useToastMessage from "../api/useToastMessage";
 
 function AdminDeleteAccount() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -12,8 +14,17 @@ function AdminDeleteAccount() {
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState(""); // success | error
+  useToastMessage(message, messageType === "success" ? "success" : "error");
 
   const navigate = useNavigate();
+  const timerRef = useRef(null);
+
+  // Clear any pending timer if the component unmounts
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   /* ===== LOGOUT ===== */
   const handleLogout = async () => {
@@ -30,23 +41,21 @@ function AdminDeleteAccount() {
 
   /* ===== SHOW MESSAGE FOR FEW SECONDS ===== */
   const showMessage = (msg, type) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+
     setMessage(msg);
     setMessageType(type);
 
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       setMessage("");
 
       if (type === "success") {
-        // Hard redirect instead of calling handleLogout()/navigate().
-        // After a successful delete, token is already cleared below,
-        // so any stray request in flight 401s and the axios interceptor
-        // also tries to redirect. Two navigations racing (SPA navigate
-        // vs window.location.href) was leaving the page blank until a
-        // manual refresh. One hard redirect avoids the race.
+        // Single hard redirect avoids racing with the axios interceptor.
         window.location.href = "/login";
       }
     }, 3000);
   };
+
 
   /* ===== DELETE ACCOUNT ===== */
   const handleDelete = async (e) => {
@@ -60,22 +69,22 @@ function AdminDeleteAccount() {
     try {
       setLoading(true);
 
-      const res = await api.delete("/authservice/auth/api/admin/accountdeletion",
-        {
-          data: { password }, 
-        }
-      );
+      const res = await api.delete("/authservice/auth/api/admin/accountdeletion", {
+        data: { password },
+      });
 
-      // Clear auth immediately on success, same tick as the response.
+      // Clear auth immediately on success.
       localStorage.removeItem("token");
       localStorage.removeItem("role");
 
-      showMessage(res.data || "Account deleted successfully", "success");
-    } catch (err) {
       showMessage(
-        err.response?.data || "Failed to delete account",
-        "error"
+        getSuccessMessage(res.data, "Account deleted successfully"),
+        "success"
       );
+    } catch (err) {
+      console.error("Account deletion failed", err);
+      showMessage(getErrorMessage(err, "Failed to delete account"), "error");
+      setPassword(""); // clear the wrong password
     } finally {
       setLoading(false);
     }
@@ -97,7 +106,7 @@ function AdminDeleteAccount() {
           <li onClick={() => navigate("/admin")}>🏠 Home</li>
           <li onClick={() => navigate("/admin/profile")}>👤 Personal Info</li>
           <li onClick={() => navigate("/admin/add-product")}>➕ Add Product</li>
-          <li onClick={() => navigate("/admin/products")}>📦 Manage Products </li>
+          <li onClick={() => navigate("/admin/products")}>📦 Manage Products</li>
           <li onClick={() => navigate("/admin/orders")}>🧾 Manage Orders</li>
           <li onClick={() => navigate("/admin/change-password")}>🔑 Change Password</li>
           <li className="danger">🗑 Delete Account</li>
@@ -118,13 +127,6 @@ function AdminDeleteAccount() {
           This action is <strong>permanent</strong>. All admin data will be
           deleted.
         </p>
-
-        {/* ===== SERVER MESSAGE ===== */}
-        {message && (
-          <div className={`server-message ${messageType}`}>
-            {message}
-          </div>
-        )}
 
         {/* ===== DELETE FORM ===== */}
         <form className="delete-card" onSubmit={handleDelete}>

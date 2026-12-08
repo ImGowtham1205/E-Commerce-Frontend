@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/Welcome.css";
+import { notifyError } from "../api/apiMessage";
 
 function Welcome() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -29,6 +30,7 @@ function Welcome() {
         setWelcomeText(res.data);
       } catch (err) {
         console.error("Failed to load welcome message", err);
+        notifyError(err, "Failed to load your details");
       }
     };
 

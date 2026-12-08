@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axiosConfig";
 import "../styles/AdminWelcome.css";
+import { notifyError } from "../api/apiMessage";
 
 function AdminWelcome() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -28,7 +29,13 @@ function AdminWelcome() {
         setWelcomeText(res.data);   
       } catch (err) {
         console.error("Admin fetch error", err);
-        handleLogout(); 
+        const status = err.response?.status;
+        if (status === 401 || status === 403) {
+          handleLogout();
+        } else {
+          setWelcomeText("Welcome");
+          notifyError(err, "Failed to load your details");
+        }
       }
     };
 
